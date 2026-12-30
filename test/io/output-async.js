@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {once, defaultMaxListeners} from 'node:events';
 import process from 'node:process';
+import {PassThrough} from 'node:stream';
 import {setImmediate} from 'node:timers/promises';
 import test from 'node:test';
 import {execa} from '../../index.js';
@@ -9,6 +10,7 @@ import {foobarString} from '../helpers/input.js';
 import {setFixtureDirectory} from '../helpers/fixtures-directory.js';
 import {assertMaxListeners} from '../helpers/listeners.js';
 import {PARALLEL_COUNT} from '../helpers/parallel.js';
+import {incrementMaxListeners} from '../../lib/utils/max-listeners.js';
 
 setFixtureDirectory();
 
@@ -78,3 +80,15 @@ test('No warning with maxListeners default and ["pipe", "inherit"], multiple inp
 test('No warning with maxListeners 100 and ["pipe", "inherit"], multiple inputs', () => testMaxListeners(true, 100));
 test('No warning with maxListeners Infinity and ["pipe", "inherit"], multiple inputs', () => testMaxListeners(true, Infinity));
 test('No warning with maxListeners 0 and ["pipe", "inherit"], multiple inputs', () => testMaxListeners(true, 0));
+
+const testMaxListenersChanged = async newMaxListeners => {
+	const stream = new PassThrough();
+	const controller = new AbortController();
+	incrementMaxListeners(stream, 5, controller.signal);
+	stream.setMaxListeners(newMaxListeners);
+	controller.abort();
+	assert.equal(stream.getMaxListeners(), newMaxListeners);
+};
+
+test('Keeps maxListeners set to 0 after being incremented', () => testMaxListenersChanged(0));
+test('Keeps maxListeners lowered after being incremented', () => testMaxListenersChanged(2));
